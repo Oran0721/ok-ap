@@ -1,4 +1,4 @@
-"""检测进入战斗后自动战斗，并按物理技能键强制维持战斗状态。"""
+"""检测进入战斗后自动战斗，并按物理技能键强制启动/维持战斗状态。"""
 
 from __future__ import annotations
 
@@ -6,13 +6,14 @@ import threading
 
 import win32con
 import win32gui
-from ok import Logger, TriggerTask
+from ok import Handler, Logger, TriggerTask
 from pynput import keyboard
 
 from src.combat import META, Combat
 from src.core.base_game_task import BaseGameTask
 from src.icons import Icons
 from src.tasks.trigger.combat_disable_link import register_combat_task
+from src.tasks.trigger.star_link_state import is_star_link_visible
 
 logger = Logger.get_logger(__name__)
 
@@ -33,24 +34,36 @@ FORCE_SECONDS = 3.0
 SKILL_VKS = (ord("E"), ord("R"))
 INJECTED = win32con.LLKHF_INJECTED | win32con.LLKHF_LOWER_IL_INJECTED
 KEY_DOWN = (win32con.WM_KEYDOWN, win32con.WM_SYSKEYDOWN)
+FORCE_POLL_INTERVAL = 0.05  # 秒：禁用态需要常驻泵消费按键，run() 此时不会执行
 
 
 class _SkillKeyListener:
-    """监听物理 E/R 按下，通知任务立即进入战斗状态。不拦截按键。"""
+    """监听物理 E/R 按下，通知任务强制进入战斗状态（必要时先启用任务）。不拦截按键。
+
+    同时持有一个常驻 Handler 泵：任务禁用时 run() 不执行，靠它消费按键并以
+    enable() 启动自动战斗；启用后 run()/Combat.poll_force_request 也会消费。
+    """
 
     def __init__(self, task: AutoCombatTask):
         self.task = task
         self.listener = keyboard.Listener(win32_event_filter=self._filter)
+        self._handler = Handler(task.executor.exit_event, name="auto-combat-force-key", daemon=True)
+        self._closed = False
 
     def start(self) -> None:
         self.listener.start()
         self.listener.wait()
+        self._handler.post(self._pump, delay=FORCE_POLL_INTERVAL)
 
     def stop(self) -> None:
+        self._closed = True
         try:
             self.listener.stop()
         except Exception:
             logger.exception("停止自动战斗技能键监听失败")
+        finally:
+            # 不 join：_sync_listener 持锁调用 stop()，而泵线程可能在 enable() 里等这把锁。
+            self._handler.stop()
 
     def _filter(self, msg: int, data) -> bool:
         """始终返回 False 让按键照常透传给游戏，只读取事件。"""
@@ -63,6 +76,18 @@ class _SkillKeyListener:
         except Exception:
             logger.exception("处理自动战斗技能键失败")
         return False
+
+    def _pump(self) -> None:
+        """常驻泵：把挂起的按键请求交给任务线程侧逻辑处理。"""
+        if self._closed:
+            return
+        try:
+            self.task._consume_skill_key()
+        except Exception:
+            logger.exception("处理自动战斗强制按键失败")
+        finally:
+            if not self._closed:
+                self._handler.post(self._pump, delay=FORCE_POLL_INTERVAL)
 
 
 class AutoCombatTask(BaseGameTask, TriggerTask):
@@ -90,8 +115,8 @@ class AutoCombatTask(BaseGameTask, TriggerTask):
                 "关闭后不再通过战斗倒计时数字进入战斗，可减少倒计时残留画面导致的误触发。"
             ),
             FORCE_ON_KEY: self.tr(
-                "按下 E/R 任一技能键时立即视为进入战斗，并在技能演出遮挡 HUD 期间保持战斗状态，"
-                "避免因为看不清血条而过早退出战斗。"
+                "按下 E/R 任一技能键时强制进入自动战斗：任务未启用会先自动启用，"
+                "并在技能演出遮挡 HUD 期间保持战斗状态，避免因为看不清血条而过早退出战斗。"
             ),
             EXIT_RED_THRESHOLD: self.tr(
                 "脱战判定时红条检测灵敏度。数值越低越宽松，血条更暗淡也算仍在战斗；70 为默认，调到 100 与入战同样严格。"
@@ -127,11 +152,17 @@ class AutoCombatTask(BaseGameTask, TriggerTask):
             self._skill_key_pressed = True
 
     def _consume_skill_key(self):
-        """任务线程调用：把挂起的按键请求转成 Combat 的强制窗口。"""
+        """任务线程调用：未启用时先启用自动战斗，再开强制战斗窗口。
+
+        enable() 会触发 _sync_listener()，因此必须在释放 _skill_key_lock 后调用；
+        且 enable() 本身不消费按键，无需担心重入时丢失标志。
+        """
         with self._skill_key_lock:
             if not self._skill_key_pressed:
                 return
             self._skill_key_pressed = False
+        if not self.enabled and not self._destroyed and not self.executor.exit_event.is_set():
+            self.enable()
         self.combat.request_combat(FORCE_SECONDS)
 
     def _battle_evidence(self):
@@ -169,13 +200,16 @@ class AutoCombatTask(BaseGameTask, TriggerTask):
         return bool((self.config or self.default_config).get(FORCE_ON_KEY, True))
 
     def can_force_combat(self) -> bool:
-        """仅在任务启用、未暂停且游戏窗口在前台时响应技能键。"""
+        """只要快捷键开关开启、未暂停且游戏窗口在前台就响应技能键。
+
+        任务未启用时也响应：按 E/R 会由任务线程执行 enable() 强制启动自动战斗。
+        """
         executor = self.executor
         window = getattr(executor.device_manager, "hwnd_window", None)
         hwnd = getattr(window, "hwnd", None)
         return bool(
-            self.enabled
-            and self.force_on_key_enabled()
+            self.force_on_key_enabled()
+            and not is_star_link_visible()  # 星结界面时 E 交给星结开关，避免同一次按键触发两套逻辑
             and not self._destroyed
             and not self.paused
             and not executor.paused
@@ -185,12 +219,17 @@ class AutoCombatTask(BaseGameTask, TriggerTask):
         )
 
     def _sync_listener(self) -> None:
+        # 测试用的假 executor 可能给普通 threading.Event，无法绑定 Handler，
+        # 此时跳过常驻监听（真实运行用的是 ok 的 ExitEvent）。
+        exit_event = getattr(getattr(self, "executor", None), "exit_event", None)
+        if exit_event is None or not hasattr(exit_event, "bind_stop"):
+            return
         with self._lifecycle_lock:
+            # 不把 self.enabled 当前提：任务禁用时同样要能收到 E/R 来强制启动。
             enabled = (
-                self.enabled
-                and self.force_on_key_enabled()
+                self.force_on_key_enabled()
                 and not self._destroyed
-                and not self.executor.exit_event.is_set()
+                and not exit_event.is_set()
             )
             if self._listener:
                 if enabled and self._listener.listener.is_alive():
