@@ -139,6 +139,10 @@ class Combat:
         """当前是否处于用户按键带来的强制战斗窗口内。"""
         return self.task.active_time() < self._force_combat_until
 
+    def clear_force_combat(self) -> None:
+        """撤销用户按键带来的强制窗口，用于彻底关闭自动战斗。"""
+        self._force_combat_until = -inf
+
     def detect_in_combat(self) -> bool:
         """入战与脱战的统一判据：证据刷新计时，宽限期内保持战斗。"""
         if self.poll_force_request is not None:

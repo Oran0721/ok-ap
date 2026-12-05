@@ -12,6 +12,7 @@ from pynput import keyboard
 from src.combat import META, Combat
 from src.core.base_game_task import BaseGameTask
 from src.icons import Icons
+from src.tasks.trigger.combat_disable_link import register_combat_task
 
 logger = Logger.get_logger(__name__)
 
@@ -152,6 +153,18 @@ class AutoCombatTask(BaseGameTask, TriggerTask):
             detect_timer=bool(config.get(DETECT_TIMER, True)),
         )
 
+    def force_disable(self):
+        """彻底关闭自动战斗：等效 UI 禁用，并清掉所有挂起/强制状态。
+
+        供其他任务（如长按 Shift 连续闪避）联动调用。先清本项目自有的状态，
+        再走框架 disable()，后者会让正在跑的 combat_once() 触发 TaskDisabledException
+        并在 Combat 内 reset_combat_state()。
+        """
+        with self._skill_key_lock:
+            self._skill_key_pressed = False
+        self.combat.clear_force_combat()
+        self.disable()
+
     def force_on_key_enabled(self) -> bool:
         return bool((self.config or self.default_config).get(FORCE_ON_KEY, True))
 
@@ -205,6 +218,7 @@ class AutoCombatTask(BaseGameTask, TriggerTask):
 
     def on_create(self):
         super().on_create()
+        register_combat_task(self)
         self._sync_listener()
 
     def enable(self):
@@ -217,5 +231,6 @@ class AutoCombatTask(BaseGameTask, TriggerTask):
 
     def on_destroy(self):
         self._destroyed = True
+        register_combat_task(None)
         self._sync_listener()
         super().on_destroy()
