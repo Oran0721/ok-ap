@@ -168,11 +168,13 @@ class _StarLinkEInput:
         if now - self._last_toggle_at < E_TOGGLE_DEBOUNCE:
             return
         self._last_toggle_at = now
-        if self.task.enabled:
+        if self.task.is_armed():
+            # 已武装：直接关掉最外层 UI 开关，功能彻底禁用。
             self.task.disable()
-            self.task.log_info("自动星结已关闭", notify=True)
+            self.task.log_info("自动星结已关闭（UI 开关已关闭）", notify=True)
         else:
-            self.task.enable()
+            # 未武装：真正启动星结自动点击。
+            self.task.arm()
             self.task.log_info("自动星结已开启", notify=True)
 
 
@@ -218,6 +220,8 @@ class StarLinkAssistTask(BaseGameTask, TriggerTask):
         self._detector_key: tuple | None = None
         self._roi_cache = None
         self._destroyed = False
+        # E 键真正启动的内部状态：UI 开关开启但默认不工作，按 E 才武装。
+        self._armed = False
         self._lifecycle_lock = threading.Lock()
         self._e_input: _StarLinkEInput | None = None
 
@@ -227,6 +231,29 @@ class StarLinkAssistTask(BaseGameTask, TriggerTask):
         """测试用 __new__ 构造时可能没有 config，回退到 default_config/默认值。"""
         config = getattr(self, "config", None) or getattr(self, "default_config", None) or {}
         return bool(config.get(E_TOGGLE_KEY, True))
+
+    def is_armed(self) -> bool:
+        """是否已被 E 键真正启动。测试用 __new__ 构造时无此成员，按未武装处理。"""
+        return bool(getattr(self, "_armed", False))
+
+    def arm(self) -> None:
+        """真正启动星结自动点击（UI 大开关保持开启）。"""
+        self._armed = True
+
+    def disarm(self) -> None:
+        """停止星结自动点击，回到“UI 开关开启但默认不工作”的待机态。"""
+        self._armed = False
+        self._streak = 0
+
+    def enable(self):
+        super().enable()
+        self._armed = False  # 重新启用后回到待机态，需再次按 E 才真正启动
+        self._sync_e_input()
+
+    def disable(self):
+        super().disable()
+        self._armed = False
+        self._sync_e_input()
 
     def _sync_e_input(self) -> None:
         """常驻监听：随任务创建 / 销毁启停，不随 enable/disable 变化。"""
@@ -264,14 +291,6 @@ class StarLinkAssistTask(BaseGameTask, TriggerTask):
         super().on_create()
         self._sync_e_input()
 
-    def enable(self):
-        super().enable()
-        self._sync_e_input()
-
-    def disable(self):
-        super().disable()
-        self._sync_e_input()
-
     def on_destroy(self):
         self._destroyed = True
         set_star_link_visible(False)
@@ -281,6 +300,9 @@ class StarLinkAssistTask(BaseGameTask, TriggerTask):
     # ── 主循环 ──────────────────────────────────────────────
 
     def run(self):
+        # 待机闸门：UI 大开关开启但未按 E 武装时，不检测不点击。
+        if not self.is_armed():
+            return
         frame = self.next_frame()
         if frame is None:
             return
