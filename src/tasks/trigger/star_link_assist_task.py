@@ -157,7 +157,8 @@ class _StarLinkEInput:
         window = getattr(executor.device_manager, "hwnd_window", None)
         hwnd = getattr(window, "hwnd", None)
         return bool(
-            hwnd
+            self.task.enabled  # 任务禁用时 E 不改变状态
+            and hwnd
             and win32gui.GetForegroundWindow() == hwnd
             and not executor.paused
             and not executor.exit_event.is_set()
@@ -168,9 +169,14 @@ class _StarLinkEInput:
         if now - self._last_toggle_at < E_TOGGLE_DEBOUNCE:
             return
         self._last_toggle_at = now
+        if not self.task.enabled:
+            # 任务已被 UI 开关禁用：E 不改变任何状态，避免“已武装但任务关闭”的假状态。
+            self.task.log_info("自动星结未启用，请先在任务列表开启", notify=True)
+            return
         if self.task.is_armed():
             # 已武装：直接关掉最外层 UI 开关，功能彻底禁用。
             self.task.disable()
+            self.task.disarm()  # 显式复位，不依赖 disable() 的副作用保持状态一致
             self.task.log_info("自动星结已关闭（UI 开关已关闭）", notify=True)
         else:
             # 未武装：真正启动星结自动点击。
