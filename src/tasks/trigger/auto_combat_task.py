@@ -110,6 +110,8 @@ class AutoCombatTask(BaseGameTask, TriggerTask):
             battle_visible=self._battle_evidence,
             keep_battle_visible=self._keep_evidence,
         )
+        # 战斗中按下的 E/R 由此轮询消费，直接刷新当前这场战斗的强制窗口。
+        self.combat.poll_force_request = self._consume_skill_key
         self.trigger_interval = 1
         self._lifecycle_lock = threading.Lock()
         self._listener: _SkillKeyListener | None = None

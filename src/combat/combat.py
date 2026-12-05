@@ -87,6 +87,8 @@ class Combat:
         self._keep_evidence = keep_battle_visible
         self._last_battle_hud = -inf
         self._force_combat_until = -inf
+        # 可选：任务注入的按键轮询，在战斗检测时消费一次，让战斗中按下的技能键刷新当前窗口。
+        self.poll_force_request: Callable[[], None] | None = None
         self.combat_end_condition: Callable[[], bool] | None = None
         self.sleep_check_interval = 0.4
         self.switch_char_time_out = 5.0
@@ -139,6 +141,8 @@ class Combat:
 
     def detect_in_combat(self) -> bool:
         """入战与脱战的统一判据：证据刷新计时，宽限期内保持战斗。"""
+        if self.poll_force_request is not None:
+            self.poll_force_request()
         now = self.task.active_time()
         # 用户刚按过 E/R 说明仍在战斗，直接视为在战斗并刷新 HUD 计时。
         if now < self._force_combat_until:
