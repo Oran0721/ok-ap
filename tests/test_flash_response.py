@@ -62,7 +62,7 @@ class TestCombatInterruptActionAndAutoCombatFlash(unittest.TestCase):
             frame=object(),
             scene=CombatScene(),
             debug=False,
-            interaction=SimpleNamespace(hwnd_window=hwnd_window, click=Mock()),
+            interaction=SimpleNamespace(hwnd_window=hwnd_window),
             reset_scene=Mock(),
         )
         task = _TimedAutoCombatTask(executor, SimpleNamespace(tr=str))
@@ -146,12 +146,9 @@ class TestCombatInterruptActionAndAutoCombatFlash(unittest.TestCase):
             self.assertEqual([e.name for e in events], ["combat.flash_red"])
 
             task.now += 0.25
-            shared_frame = task.executor._frame = object()
+            task.executor._frame = object()
             self.assertTrue(monitor.step_once())
-            task.executor.interaction.click.assert_called_once_with(key="right", down_time=0.08)
-            task.click.assert_not_called()
-            task.executor.reset_scene.assert_not_called()
-            self.assertIs(task.executor._frame, shared_frame)
+            task.click.assert_called_once_with(key="right", down_time=0.08, after_sleep=0)
 
             events = task.combat.state.events.drain()
             self.assertEqual([e.name for e in events], ["combat.flash_yellow"])
@@ -300,7 +297,7 @@ class TestAsyncFlashDefenseMonitor(unittest.TestCase):
             debug=False,
             paused=False,
             exit_event=threading.Event(),
-            interaction=SimpleNamespace(hwnd_window=hwnd_window, click=Mock()),
+            interaction=SimpleNamespace(hwnd_window=hwnd_window),
             reset_scene=Mock(),
         )
         task = AutoCombatTask(executor, SimpleNamespace(tr=str))
@@ -366,8 +363,7 @@ class TestAsyncFlashDefenseMonitor(unittest.TestCase):
                 events.extend(e.name for e in task.combat.state.events.drain())
                 time.sleep(0.01)
 
-            executor.interaction.click.assert_called_once_with(key="right", down_time=0.08)
-            task.click.assert_not_called()
+            task.click.assert_called_once_with(key="right", down_time=0.08, after_sleep=0)
             self.assertIn("combat.flash_red", events)
             self.assertIn("combat.flash_yellow", events)
 

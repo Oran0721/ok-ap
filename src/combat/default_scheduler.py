@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING
 
 from src.char.base_char import SwitchPriority
 from src.combat.base_scheduler import BaseScheduler
-from src.combat.combat_events import FlashDefensePreempted
 from src.combat.combat_policy import CombatPolicy
 
 if TYPE_CHECKING:
@@ -42,14 +41,7 @@ class DefaultScheduler(BaseScheduler):
             if opener is not current:
                 combat.switch_to(opener)
                 return
-        if combat.flash_monitor is None:
-            current.perform()
-        else:
-            try:
-                with combat.preempt_perform_on_flash():
-                    current.perform()
-            except FlashDefensePreempted:
-                return
+        current.perform()
         if not combat.state.active or combat.get_current_char() is not current:
             return
         target = self.choose_switch_target(current)
