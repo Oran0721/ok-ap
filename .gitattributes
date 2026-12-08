@@ -14,3 +14,8 @@
 *.yaml text eol=lf
 *.json text eol=lf
 *.html text eol=lf
+
+############################
+# 本地永久保留的文件（同步时不被上游覆盖）
+############################
+AGENTS.md merge=keepmine
