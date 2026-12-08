@@ -58,8 +58,9 @@ class GameInteraction(PostMessageInteraction):
         self.move_Cursor = False
         self._mouse_button_down = False
         # 后台键盘：PostMessage 发键，不抢焦点。
-        # 默认开启；设置 OKAP_BACKGROUND_KEYBOARD=0 可退回原来的前台 pynput 行为。
-        self.background_keyboard = os.environ.get("OKAP_BACKGROUND_KEYBOARD", "1").strip() not in ("0", "false", "False")
+        # 实测蓝色星原（Unity）不响应 WM_KEYDOWN，故默认关闭（前台 pynput）。
+        # 设置 OKAP_BACKGROUND_KEYBOARD=1 可开启实验。
+        self.background_keyboard = os.environ.get("OKAP_BACKGROUND_KEYBOARD", "0").strip() in ("1", "true", "True")
         logger.info(f"键盘输入模式: {'后台 PostMessage' if self.background_keyboard else '前台 pynput'}")
 
     def _get_mouse_button_messages(self, key):

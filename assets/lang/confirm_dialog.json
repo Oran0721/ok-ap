@@ -1,0 +1,18 @@
+{
+    "confirm_button": {
+        "zh_CN": {"pattern": "^(?:确\\s*认|確定|确认)$"},
+        "zh_TW": {"pattern": "^(?:確\\s*認|确定|确认)$"},
+        "en_US": {"pattern": "(?i)^(?:confirm|ok|yes)$"},
+        "ja_JP": {"pattern": "^(?:確認|はい|OK)$"},
+        "ko_KR": {"pattern": "^(?:확인|예|OK)$"},
+        "es_ES": {"pattern": "(?i)^(?:confirmar|aceptar|s[ií])$"}
+    },
+    "cancel_button": {
+        "zh_CN": {"pattern": "^(?:取\\s*消|取消|放弃)$"},
+        "zh_TW": {"pattern": "^(?:取\\s*消|取消|放棄)$"},
+        "en_US": {"pattern": "(?i)^(?:cancel|no)$"},
+        "ja_JP": {"pattern": "^(?:キャンセル|いいえ)$"},
+        "ko_KR": {"pattern": "^(?:취소|아니오)$"},
+        "es_ES": {"pattern": "(?i)^(?:cancelar|no)$"}
+    }
+}

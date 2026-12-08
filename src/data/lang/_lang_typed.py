@@ -87,6 +87,17 @@ class CommissionModule(_LangModuleBaseT):
 
 
 
+class ConfirmDialogModule(_LangModuleBaseT):
+    """confirm_dialog — OCR 语言节点（值取自 zh_CN）"""
+
+    confirm_button: re.Pattern[str]
+    """^(?:确\\s*认|確定|确认)$"""
+
+    cancel_button: re.Pattern[str]
+    """^(?:取\\s*消|取消|放弃)$"""
+
+
+
 class ExampleModule(_LangModuleBaseT):
     """example — OCR 语言节点（值取自 zh_CN）"""
 
@@ -345,6 +356,7 @@ class SkipDialogModule(_LangModuleBaseT):
 class _LangAccessorTyped:
     """self.lang 的类型化声明（仅类型提示，运行时由 __getattr__ 动态加载）"""
     commission: CommissionModule
+    confirm_dialog: ConfirmDialogModule
     example: ExampleModule
     home: HomeModule
     home_order: HomeOrderModule
