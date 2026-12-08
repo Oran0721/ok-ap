@@ -14,6 +14,7 @@ from ok import Handler, Logger, TriggerTask
 from pynput import keyboard
 from pynput.keyboard import Controller, Key, KeyCode
 
+from src.core.background_mode import is_foreground
 from src.core.base_game_task import BaseGameTask
 from src.icons import Icons
 from src.tasks.trigger.combat_disable_link import disable_combat_on_sprint, set_sprint_suppression
@@ -253,7 +254,7 @@ class AutoSprintTask(BaseGameTask, TriggerTask):
             and executor.exclusive_owner is None
             and executor.interaction is not None
             and hwnd
-            and win32gui.GetForegroundWindow() == hwnd
+            and is_foreground(hwnd)
         )
 
     def _sync_input(self):

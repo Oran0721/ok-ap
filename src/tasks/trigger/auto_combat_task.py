@@ -9,6 +9,7 @@ import win32gui
 from ok import Handler, Logger, TriggerTask
 from pynput import keyboard
 
+from src.core.background_mode import is_foreground
 from src.combat import Combat
 from src.combat.flash_defense import (
     DEFAULT_FLASH_SAMPLE_HZ,
@@ -256,7 +257,7 @@ class AutoCombatTask(BaseGameTask, TriggerTask):
             and not executor.paused
             and not executor.exit_event.is_set()
             and hwnd
-            and win32gui.GetForegroundWindow() == hwnd
+            and is_foreground(hwnd)
         )
 
     def _sync_listener(self) -> None:

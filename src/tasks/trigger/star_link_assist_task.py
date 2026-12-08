@@ -49,6 +49,7 @@ import win32gui
 from ok import Handler, Logger, TriggerTask
 from pynput import keyboard
 
+from src.core.background_mode import is_foreground
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
 from src.icons import Icons
@@ -159,7 +160,7 @@ class _StarLinkEInput:
         return bool(
             self.task.enabled  # 任务禁用时 E 不改变状态
             and hwnd
-            and win32gui.GetForegroundWindow() == hwnd
+            and is_foreground(hwnd)
             and not executor.paused
             and not executor.exit_event.is_set()
         )

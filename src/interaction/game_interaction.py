@@ -1,11 +1,15 @@
 """通用 Windows 游戏交互实现（基于 PostMessage 后台点击 + pynput 键盘输入）。
 
-所有按键（包括 ESC）统一走 pynput，需要窗口处于前台。
+所有按键（包括 ESC）默认统一走 pynput，需要窗口处于前台。
+把 `background_keyboard` 设为 True 后可改用 PostMessage 后台发键（不抢焦点），
+但能否生效取决于游戏是否响应 WM_KEYDOWN/UP —— 需实机验证。
+
 不同游戏可能需要覆盖 click / send_key_down / send_key_up 等方法以适配其
 输入处理方式。模板提供最常见的默认实现，可直接在 src/config.py 的
 windows.interaction 中引用。
 """
 import ctypes
+import os
 import time
 from functools import wraps
 from threading import RLock
@@ -53,6 +57,10 @@ class GameInteraction(PostMessageInteraction):
         self.click_pos = None
         self.move_Cursor = False
         self._mouse_button_down = False
+        # 后台键盘：PostMessage 发键，不抢焦点。
+        # 默认开启；设置 OKAP_BACKGROUND_KEYBOARD=0 可退回原来的前台 pynput 行为。
+        self.background_keyboard = os.environ.get("OKAP_BACKGROUND_KEYBOARD", "1").strip() not in ("0", "false", "False")
+        logger.info(f"键盘输入模式: {'后台 PostMessage' if self.background_keyboard else '前台 pynput'}")
 
     def _get_mouse_button_messages(self, key):
         """获取鼠标按键对应的 Windows 消息。"""
@@ -200,7 +208,13 @@ class GameInteraction(PostMessageInteraction):
 
     @_serialized_input
     def send_key_down(self, key, activate=True):
-        """发送按键按下。所有按键统一走 pynput，需要窗口处于前台。"""
+        """发送按键按下。
+
+        默认走 pynput，需要窗口处于前台。
+        `background_keyboard` 开启时改走 PostMessage，不抢焦点。
+        """
+        if self.background_keyboard:
+            return self._post_key_down(key)
         if activate:
             hwnd = self.hwnd_window.hwnd
             fg_before = win32gui.GetForegroundWindow()
@@ -224,6 +238,27 @@ class GameInteraction(PostMessageInteraction):
         self._pressed_keys[norm] = self._pressed_keys.get(norm, 0) + 1
         return True
 
+    def _post_key_down(self, key) -> bool:
+        """PostMessage 后台发送 WM_KEYDOWN。"""
+        try:
+            vk = self.get_key_by_str(key)
+        except Exception as error:
+            logger.warning(f"后台发键失败，无法解析键名 {key}: {error}")
+            return False
+        self.post(win32con.WM_KEYDOWN, vk, self.make_lparam(vk, is_up=False))
+        norm = self._normalize_key(key)
+        self._pressed_keys[norm] = self._pressed_keys.get(norm, 0) + 1
+        return True
+
+    def _post_key_up(self, key) -> None:
+        """PostMessage 后台发送 WM_KEYUP。"""
+        try:
+            vk = self.get_key_by_str(key)
+        except Exception as error:
+            logger.warning(f"后台抬键失败，无法解析键名 {key}: {error}")
+            return
+        self.post(win32con.WM_KEYUP, vk, self.make_lparam(vk, is_up=True))
+
     @_serialized_input
     def send_key_up(self, key):
         # 配对保护：仅释放实际按下过的按键，避免向原前台应用发送未配对释放
@@ -233,6 +268,9 @@ class GameInteraction(PostMessageInteraction):
         self._pressed_keys[norm] -= 1
         if self._pressed_keys[norm] <= 0:
             del self._pressed_keys[norm]
+        if self.background_keyboard:
+            self._post_key_up(key)
+            return
         self.keyboard.release(self._convert_key(key))
 
     def _convert_key(self, key: str):

@@ -5,6 +5,11 @@ import json
 import tempfile
 import threading
 import unittest
+import os
+
+# 这些用例验证的是「窗口不在前台时不发送输入」的前台守卫行为，
+# 显式退回前台模式，不受默认后台模式影响。
+os.environ.setdefault("OKAP_BACKGROUND_KEYBOARD", "0")
 from itertools import count
 from pathlib import Path
 from types import SimpleNamespace

@@ -15,6 +15,7 @@ import numpy as np
 import win32gui
 from ok import Box, WaitFailedException
 
+from src.core.background_mode import is_foreground
 from src.config import config as app_config
 from src.core.base_mixin._typing import TaskMixinBase
 from src.core.detector.hit import Hit
@@ -108,7 +109,7 @@ class RuntimeMixin(TaskMixinBase):
             and not executor.exit_event.is_set()
             and executor.interaction is not None
             and getattr(self.hwnd, "hwnd", None) == hwnd
-            and win32gui.GetForegroundWindow() == hwnd
+            and is_foreground(hwnd)
         )
 
     def normalize_pos(self, pos):
