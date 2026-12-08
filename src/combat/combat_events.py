@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from enum import Flag, auto
 from threading import RLock
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from src.char.base_char import BaseChar
@@ -47,6 +47,10 @@ class PreemptBlockedError(RuntimeError):
     """当前出战角色声明了不可切出保护时，拒绝直接执行切人。"""
 
 
+class FlashDefensePreempted(Exception):
+    """闪光防御已发键，默认调度器应重新评估当前角色的行动。"""
+
+
 @dataclass(frozen=True)
 class CombatEvent:
     """战斗中角色、定时器或外部条件发出的事件快照。"""
@@ -54,7 +58,7 @@ class CombatEvent:
     name: str
     source_index: int | None = None
     timestamp: float = 0.0
-    payload: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    payload: Mapping[str, object] = field(default_factory=lambda: MappingProxyType({}))
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "payload", MappingProxyType(dict(self.payload)))

@@ -1,7 +1,6 @@
 import unittest
 from pathlib import Path
-from typing import Any, cast
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock, call, patch
 
 import cv2
 import numpy as np
@@ -21,10 +20,23 @@ def _imread(path: Path) -> np.ndarray:
     return frame
 
 
+class TestHomeDailyHatch(unittest.TestCase):
+    def test_home_daily_runs_hatch_after_harvest(self):
+        task = Mock()
+        with patch("src.tasks.onetime.home_daily_task.DailyFeature") as feature:
+            feature.return_value.run.return_value = None
+            HomeDailyTask.run_home_daily(task)
+        task.claim.assert_called_once_with()
+        feature.return_value.run.assert_called_once_with()
+        self.assertLess(task.mock_calls.index(call.claim()),
+                        task.mock_calls.index(call.ui_ensure(ANY)))
+
+
 class TestHomeHarvest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.templates = FeatureSet(debug=False, coco_json=cast(Any, None), **config["template_matching"])
+        # ty: ignore[invalid-argument-type]  ok-script 3.0.14 FeatureSet.__init__ 漏标 str | None
+        cls.templates = FeatureSet(debug=False, coco_json=None, **config["template_matching"])
         cls.popup = _imread(SCREENSHOTS / "screenshot_20261127_225433.png")
         cls.harvest = _imread(SCREENSHOTS / "screenshot_20260920_180007.png")
         cls.home = _imread(SCREENSHOTS / "screenshot_20261127_220754.png")

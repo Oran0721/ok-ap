@@ -15,7 +15,6 @@ from ok import Box
 
 from src.core.base_game_task import BaseGameTask
 from src.core.base_mixin.framework_override_mixin import FrameworkOverrideMixin
-from src.core.base_mixin.runtime_mixin import RuntimeMixin
 from src.core.detector import (
     SOURCE_BUTTON,
     SOURCE_OCR,
@@ -33,11 +32,11 @@ from src.core.detector import (
 )
 
 
-class FakeTask(RuntimeMixin):
+class FakeTask(BaseGameTask):
     """假任务：记录调用参数，返回预设结果。
 
-    继承 RuntimeMixin 以复用真实的 ``_resolve_detector`` / ``wait_expectation`` /
-    ``wait_action_result`` 实现——只替换框架交互（截图 / 识别 / 计时）。
+    继承 BaseGameTask 以复用真实的 ``_resolve_detector`` / ``wait_expectation`` /
+    ``wait_action_result`` / ``loop`` / ``detect_with_scroll`` 实现——只替换框架交互（截图 / 识别 / 计时）。
     """
 
     def __init__(self):
@@ -55,7 +54,7 @@ class FakeTask(RuntimeMixin):
 
     # ── 框架交互 stub ──
 
-    def loop(self, time_out: float = 10.0, yield_frame: bool = True, raise_if_time_out: Any = True):
+    def loop(self, time_out: float = 10.0, yield_frame: bool = True, raise_if_time_out: bool | Exception | type[Exception] = True):
         return BaseGameTask.loop(cast(Any, self), time_out, yield_frame, raise_if_time_out)
 
     def detect_with_scroll(self, *args, **kwargs):
@@ -64,8 +63,10 @@ class FakeTask(RuntimeMixin):
     def _detect_with_scroll(self, *args, **kwargs):
         return BaseGameTask._detect_with_scroll(cast(Any, self), *args, **kwargs)
 
-    def scroll(self, x, y, count):
+    def scroll(self, x, y, count, after_sleep=0):
         self.calls.append(("scroll", (x, y, count)))
+        if after_sleep:
+            self.sleep(after_sleep)
 
     def next_frame(self):
         if not self.frames:
@@ -782,11 +783,36 @@ class TestWaitActionResult(unittest.TestCase):
     def test_zero_arg_action_raising_type_error_not_wrapped(self):
         """0 参数动作内部抛出 TypeError 时，不应被转为 'takes 0 positional arguments but 1 was given'。"""
         def bad_action():
-            return cast(Any, 1) + "a"
+            return 1 + "a"  # ty: ignore[unsupported-operator]  刻意触发 TypeError 验证不被误包装
 
         with self.assertRaises(TypeError) as ctx:
             self.task.wait_action_result(action=bad_action)
         self.assertIn("unsupported operand type", str(ctx.exception))
+
+
+class TestScrollDelay(unittest.TestCase):
+    def test_scroll_waits_after_operation(self):
+        from unittest.mock import patch
+
+        calls = []
+
+        class MockBaseTask:
+            def scroll(self, x, y, count):
+                calls.append(("scroll", x, y, count))
+
+        class Task(FrameworkOverrideMixin, MockBaseTask):
+            def get_game_hwnd(self):
+                return 1
+
+            def sleep(self, timeout):
+                calls.append(("sleep", timeout))
+
+        def run_at_window(_hwnd, func, _x, _y, _wait, *args):
+            func(*args)
+
+        with patch("src.core.base_mixin.framework_override_mixin.run_at_window_pos", side_effect=run_at_window):
+            Task().scroll(10, 20, -3, after_sleep=0.42)
+        self.assertEqual(calls, [("scroll", 10, 20, -3), ("sleep", 0.42)])
 
 
 class TestFrameworkOverrideClick(unittest.TestCase):
