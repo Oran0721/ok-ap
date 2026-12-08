@@ -312,7 +312,9 @@ python/
 ############################
 /ok-ap-*/
 /pickup-audio-review/
-/.dsh/
+# 本地 DSH 会话数据不入库，但项目级 skill 要保留
+/.dsh/*
+!/.dsh/skills/
 /.gitmodules
 *.pid
 
