@@ -317,3 +317,9 @@ python/
 *.pid
 
 /ok-kit-icons/
+
+############################
+# 不使用他人提供的 agent skill（仅保留自审阅的 .dsh/skills）
+############################
+/.agents/
+/.claude/
