@@ -21,7 +21,7 @@ class SeedShopTask(BaseGameTask):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = "自动买种子"
-        self.description = "在已打开的栗栗花小铺把所选种子按本日限购买满。"
+        self.description = "仅支持简体中文游戏客户端。在已打开的栗栗花小铺把所选种子按本日限购买满。"
         self.icon = Icons.Task
         self.default_config.update(dict.fromkeys(PURCHASE_OPTIONS, False))
         self.config_description["每日必买"] = "红茄种子、派派种子"
