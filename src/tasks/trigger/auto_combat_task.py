@@ -25,6 +25,7 @@ from src.combat.flash_response import FlashSignal
 from src.core.base_game_task import BaseGameTask
 from src.core.config_migration import FLASH_MIGRATION_KEY, FLASH_MIGRATION_VERSION, migrate_flash_defense_config
 from src.icons import Icons
+from src.interaction.mouse import InputFocusError
 from src.tasks.trigger.combat_disable_link import register_combat_task
 from src.tasks.trigger.star_link_state import is_star_link_visible
 
@@ -48,6 +49,7 @@ SKILL_VKS = (ord("E"), ord("R"))
 INJECTED = win32con.LLKHF_INJECTED | win32con.LLKHF_LOWER_IL_INJECTED
 KEY_DOWN = (win32con.WM_KEYDOWN, win32con.WM_SYSKEYDOWN)
 FORCE_POLL_INTERVAL = 0.05  # 秒：禁用态需要常驻泵消费按键，run() 此时不会执行
+FOCUS_RETRY_INTERVAL = 1.0  # 输入焦点暂失时保留任务开关，隔一秒重新检测
 
 
 class _SkillKeyListener:
@@ -177,6 +179,8 @@ class AutoCombatTask(BaseGameTask, TriggerTask):
         self._lifecycle_lock = threading.Lock()
         self._listener: _SkillKeyListener | None = None
         self._destroyed = False
+        self._input_focus_waiting = False
+        self._input_focus_retry_at = 0.0
         # 键盘线程只置标志；强制窗口由任务线程消费，避免跨线程调用 active_time()。
         self._skill_key_lock = threading.Lock()
         self._skill_key_pressed = False
@@ -329,7 +333,21 @@ class AutoCombatTask(BaseGameTask, TriggerTask):
     def run(self):
         self._sync_listener()
         self._consume_skill_key()
-        self.combat.combat_once(raise_if_not_found=False)
+        if self._input_focus_waiting and self.active_time() < self._input_focus_retry_at:
+            return False
+        try:
+            self.combat.combat_once(raise_if_not_found=False)
+        except InputFocusError as error:
+            self._input_focus_retry_at = self.active_time() + FOCUS_RETRY_INTERVAL
+            if not self._input_focus_waiting:
+                logger.warning(f"自动战斗输入暂不可用，任务开关保持启用并等待重试：{error}")
+                self.info_set("current task", self.tr("自动战斗输入暂不可用；自动战斗总开关保持启用，稍后重试。"))
+            self._input_focus_waiting = True
+            return False
+        if self._input_focus_waiting:
+            self._input_focus_waiting = False
+            self._input_focus_retry_at = 0.0
+            self.info_set("current task", self.tr("自动战斗继续检测战斗状态。"))
 
     def on_create(self):
         super().on_create()
